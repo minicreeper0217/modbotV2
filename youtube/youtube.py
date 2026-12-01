@@ -33,7 +33,7 @@ async def youtube(video_id:str, youtubedb:sqlite3.Connection, channel_id:str=Non
 		if unlisted and not test:
 			etag = ""
 
-		async with aiohttp.ClientSession() as session:
+		async with aiohttp.ClientSession(max_field_size=65535) as session:
 			channel_cursor = youtubedb.execute('SELECT channel FROM subscribe WHERE id = ?', (channel_id,)).fetchone()
 			if channel_cursor is None:
 				logging.warning(f"Can't find channel webhook url! | Channel ID:{channel_id}")
