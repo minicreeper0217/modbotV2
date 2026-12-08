@@ -234,6 +234,7 @@ class GPTres:
 		self.finish = True
 		self.first_token.set()
 
+	@staticmethod
 	def parse_buttons(message: str):
 		pattern = r"<buttons>\s*(.*?)\s*</buttons>"
 		match = re.search(pattern, message, re.DOTALL)
