@@ -121,39 +121,43 @@ class IntroView(discord.ui.View):
 
 		return True
 
+
 class DynamicButton(discord.ui.Button):
-    def __init__(self, data):
-        styles = {
-            "primary": discord.ButtonStyle.primary,
-            "secondary": discord.ButtonStyle.secondary,
-            "success": discord.ButtonStyle.success,
-            "danger": discord.ButtonStyle.danger
-        }
+	def __init__(self, data):
+		styles = {
+			"primary": discord.ButtonStyle.primary,
+			"secondary": discord.ButtonStyle.secondary,
+			"success": discord.ButtonStyle.success,
+			"danger": discord.ButtonStyle.danger
+		}
 
-        super().__init__(
-            label=data["text"],
-            emoji=data.get("emoji"),
-            style=styles.get(
-                data.get("color", "secondary"),
-                discord.ButtonStyle.secondary
-            )
-        )
+		super().__init__(
+			label=data["text"],
+			emoji=data.get("emoji"),
+			style=styles.get(
+					data.get("color", "secondary"),
+					discord.ButtonStyle.secondary
+			)
+		)
 
-        self.value = data["value"]
+		self.value = data["value"]
 
-    async def callback(self, interaction: discord.Interaction):
-        # 暫時用來測試按鈕是否正常運作
-        await interaction.response.send_message(
-            self.value,
-            ephemeral=True
-        )
+	async def callback(self, interaction: discord.Interaction):
+		view = self.view
 
+		await view.cog.handle_button(
+			interaction,
+			view.chatid,
+			self.value
+		)
 
 class DynamicView(discord.ui.View):
-	def __init__(self, buttons, user_id):
-		super().__init__(timeout=180)
+	def __init__(self, buttons, user_id, cog, chatid):
+		super().__init__(timeout=900)
 
 		self.user_id = user_id
+		self.cog = cog
+		self.chatid = chatid
 
 		for data in buttons:
 			self.add_item(DynamicButton(data))
@@ -196,6 +200,7 @@ class GPTres:
 		self._last_sent = ""
 		self.display_msg = ""
 		self.buttons = []
+		self.view = None
 
 		if user_msg:
 			self.user_msg = user_msg
@@ -296,7 +301,9 @@ class GPTres:
 		if self.buttons:
 			self.view = DynamicView(
 				self.buttons,
-				self.ctx.user.id
+				self.ctx.user.id,
+				self.ctx.client.get_cog("ChatGPT"),
+				self.chatid
 			)
 
 		try:
@@ -895,7 +902,7 @@ class ChatGPT(commands.Cog):
 		self.chat_types["c1"]["instructions"] = f"{c1}\n\n***\n\n{c0}"
 		self.chat_types["c2"]["instructions"] = f"{c2}\n\n***\n\n{c0}"
 		self.chat_types["c3"]["instructions"] = c3
-		
+
 	def num_tokens_from_messages(self, messages: list, model: str):
 		try:
 			encoding = tiktoken.encoding_for_model(model)
@@ -1030,7 +1037,7 @@ class ChatGPT(commands.Cog):
 						"auto" if stage == "tools" and allow_tool_calls else "none"
 					)
 
-				
+
 				if stage == "commentary":
 					stage_instruction = (
 						"\n\nProvide a brief progress update for the user based on "
@@ -1263,7 +1270,7 @@ class ChatGPT(commands.Cog):
 
 		# 平日 17:00～隔天 09:00
 		return now.time() >= dt_time(17, 0) or now.time() < dt_time(9, 0)
-	
+
 	def get_chat_data(
 		self, chatid: str | int,
 		message_id: int | None = None,
@@ -1536,6 +1543,43 @@ class ChatGPT(commands.Cog):
 		async with lock:
 			await self._generate_locked(ctx, text, chatid, max_tokens, attachment)
 
+
+	async def handle_button(self, interaction, chatid, text):
+		# 確認按鈕所在頻道
+		await interaction.response.defer(
+			ephemeral=True
+		)
+
+		if interaction.channel.id != self.chatgptchannel:
+			await interaction.followup.send(
+				"You can't use this command at this channel!",
+				ephemeral=True
+			)
+			return
+
+		# 確認聊天室是否存在
+		if not self.ischat(chatid):
+			await interaction.followup.send(
+				"Chat not found!",
+				ephemeral=True
+			)
+			return
+
+		# 使用原本的聊天鎖，避免同時生成
+		lock = self._chat_locks.setdefault(
+			int(chatid),
+			asyncio.Lock()
+		)
+
+		async with lock:
+			await self._generate_locked(
+				interaction,
+				text,
+				chatid,
+				None,
+				None
+			)
+
 	async def _generate_locked(self, ctx, text, chatid, max_tokens, attachment):
 		chat_config = self.get_chat_config(chatid)
 
@@ -1584,8 +1628,8 @@ class ChatGPT(commands.Cog):
 
 		await ctx.followup.send("Please wait...")
 		chat_data, msgid = self.get_chat_data(
-			chatid, 
-			api=chat_config["api"], 
+			chatid,
+			api=chat_config["api"],
 			instructions=chat_config.get("instructions"),
 			cache_12h_ttl=chat_config.get("cache_12h_ttl")
 			)
