@@ -383,13 +383,15 @@ class GPTres:
 				kwargs = {
 					"embeds": embed_list,
 					"wait": True,
-					"view": self.view
 				}
+				if self.view is not None:
+					kwargs["view"] = self.view
 				if self.file is not None:
 					kwargs["file"] = self.file
 				self.discord_msg = await self.ctx.followup.send(**kwargs)
 			else:
-				self.discord_msg = await self.discord_msg.edit(embeds=embed_list, view=self.view)
+				self.discord_msg = await self.discord_msg.edit(embeds=embed_list)
+
 			self._last_sent = self.assistant_msg
 
 
@@ -1547,6 +1549,7 @@ class ChatGPT(commands.Cog):
 	async def handle_button(self, interaction, chatid, text):
 		# 確認按鈕所在頻道
 		await interaction.response.defer(
+			thinking=True,
 			ephemeral=True
 		)
 
