@@ -390,7 +390,7 @@ class GPTres:
 					kwargs["file"] = self.file
 				self.discord_msg = await self.ctx.followup.send(**kwargs)
 			else:
-				self.discord_msg = await self.discord_msg.edit(embeds=embed_list)
+				self.discord_msg = await self.discord_msg.edit(embeds=embed_list, view=self.view)
 
 			self._last_sent = self.assistant_msg
 
