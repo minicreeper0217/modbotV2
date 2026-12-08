@@ -11,6 +11,7 @@ import os
 import sqlite3
 import time
 import uuid
+import re
 
 from datetime import datetime, timedelta, time as dt_time
 from io import BytesIO
@@ -120,6 +121,53 @@ class IntroView(discord.ui.View):
 
 		return True
 
+class DynamicButton(discord.ui.Button):
+    def __init__(self, data):
+        styles = {
+            "primary": discord.ButtonStyle.primary,
+            "secondary": discord.ButtonStyle.secondary,
+            "success": discord.ButtonStyle.success,
+            "danger": discord.ButtonStyle.danger
+        }
+
+        super().__init__(
+            label=data["text"],
+            emoji=data.get("emoji"),
+            style=styles.get(
+                data.get("color", "secondary"),
+                discord.ButtonStyle.secondary
+            )
+        )
+
+        self.value = data["value"]
+
+    async def callback(self, interaction: discord.Interaction):
+        # 暫時用來測試按鈕是否正常運作
+        await interaction.response.send_message(
+            self.value,
+            ephemeral=True
+        )
+
+
+class DynamicView(discord.ui.View):
+	def __init__(self, buttons, user_id):
+		super().__init__(timeout=180)
+
+		self.user_id = user_id
+
+		for data in buttons:
+			self.add_item(DynamicButton(data))
+
+	async def interaction_check(self, interaction: discord.Interaction):
+		if interaction.user.id != self.user_id:
+			await interaction.response.send_message(
+				"這不是你的操作介面！",
+				ephemeral=True
+			)
+			return False
+
+		return True
+
 class GPTres:
 	def __init__(self, chatid, msgid, ctx: discord.Interaction, color, api,
 							 image_url=None, image_id=None, user_msg=None):
@@ -146,6 +194,8 @@ class GPTres:
 		self.first_token = asyncio.Event()
 		self._send_lock = asyncio.Lock()
 		self._last_sent = ""
+		self.display_msg = ""
+		self.buttons = []
 
 		if user_msg:
 			self.user_msg = user_msg
@@ -184,8 +234,69 @@ class GPTres:
 		self.finish = True
 		self.first_token.set()
 
+	def parse_buttons(message: str):
+		pattern = r"<buttons>\s*(.*?)\s*</buttons>"
+		match = re.search(pattern, message, re.DOTALL)
+
+		if not match:
+			return message, []
+
+		# 不論 JSON 是否正確，都不把控制區塊顯示在 Embed 上
+		display_msg = re.sub(
+			pattern, "", message, flags=re.DOTALL
+		).strip()
+
+		try:
+			buttons = json.loads(match.group(1))
+
+			if not isinstance(buttons, list) or len(buttons) > 5:
+					raise ValueError("Invalid buttons list")
+
+			for button in buttons:
+				if not isinstance(button, dict):
+					raise ValueError("Invalid button")
+
+				if set(button) - {"text", "emoji", "color", "value"}:
+					raise ValueError("Unknown button field")
+
+				if not isinstance(button.get("text"), str) or not button["text"].strip():
+					raise ValueError("Invalid button text")
+
+				if len(button["text"]) > 80:
+					raise ValueError("Button text too long")
+
+				if not isinstance(button.get("value"), str):
+					raise ValueError("Invalid button value")
+
+				if button.get("color", "secondary") not in (
+					"primary", "secondary", "success", "danger"
+				):
+					raise ValueError("Invalid button color")
+
+				if "emoji" in button and (
+					not isinstance(button["emoji"], str)
+					or not button["emoji"]
+				):
+					raise ValueError("Invalid button emoji")
+
+		except (json.JSONDecodeError, ValueError):
+			logging.warning("Invalid buttons block")
+			return display_msg, []
+
+		return display_msg, buttons
+
 	async def done(self, process_time: float):
 		self.process_time = process_time
+
+		self.display_msg, self.buttons = self.parse_buttons(
+			self.assistant_msg
+		)
+
+		if self.buttons:
+			self.view = DynamicView(
+				self.buttons,
+				self.ctx.user.id
+			)
 
 		try:
 			self.assistant_modfoo = await self.moderation(self.assistant_msg) if self.assistant_msg else ""
@@ -227,7 +338,18 @@ class GPTres:
 	async def send(self):
 		async with self._send_lock:
 			embed_list = self.embed_list.copy()
-			text = self.assistant_msg or "（沒有文字回覆）"
+			if self.finish:
+				text = self.display_msg
+			else:
+				# 串流期間先隱藏尚未完成的按鈕區塊
+				text = re.sub(
+						r"<buttons>.*$",
+						"",
+						self.assistant_msg,
+						flags=re.DOTALL
+				).rstrip()
+
+			text = text or "（沒有文字回覆）"
 			# Discord 每個 embed description 最多 4096 字元；為保留 footer，尾段最多一個 embed。
 			# 另外保留整個回答於 chat.json；Discord 只是顯示摘要。
 			if len(text) > 3900:
@@ -250,12 +372,16 @@ class GPTres:
 				)[:2048])
 			embed_list.append(embed)
 			if self.discord_msg is None:
-				kwargs = {"embeds": embed_list, "wait": True}
+				kwargs = {
+					"embeds": embed_list,
+					"wait": True,
+					"view": self.view
+				}
 				if self.file is not None:
 					kwargs["file"] = self.file
 				self.discord_msg = await self.ctx.followup.send(**kwargs)
 			else:
-				self.discord_msg = await self.discord_msg.edit(embeds=embed_list)
+				self.discord_msg = await self.discord_msg.edit(embeds=embed_list, view=self.view)
 			self._last_sent = self.assistant_msg
 
 
