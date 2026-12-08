@@ -147,6 +147,42 @@
 		.timeline-message + .timeline-message, .timeline-message + .tool-event,
 		.tool-event + .timeline-message, .tool-event + .tool-event { margin-top: 16px; }
 		.code-block { max-width: 100%; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+
+		/* 助理訊息中的靜態按鈕展示 */
+		.static-button-preview {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				margin: 12px 0;
+		}
+		.static-button {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: 7px;
+				min-height: 38px;
+				padding: 7px 14px;
+				border-radius: 8px;
+				color: #fff;
+				font-size: 14px;
+				font-weight: 600;
+				line-height: 1.4;
+				overflow-wrap: anywhere;
+				user-select: text;
+				cursor: default;
+		}
+		.static-button.primary {
+				background: #5865f2;
+		}
+		.static-button.secondary {
+				background: #4e5058;
+		}
+		.static-button.success {
+				background: #248046;
+		}
+		.static-button.danger {
+				background: #b63137;
+		}
 		.code-header {
 			display: flex; align-items: center; justify-content: space-between; gap: 12px;
 			padding: 7px 12px; background: var(--code-head); font-family: monospace; font-size: 13px;
@@ -185,6 +221,7 @@
 			.hljs-number, .hljs-built_in { color: #79c0ff; }
 			.hljs-comment { color: #9aa6b4; }
 			.hljs-title { color: #d2a8ff; }
+			.static-button.secondary { background: #4e5663; }
 		}
 		@media (max-width: 600px) {
 			.page-header { padding: 12px 16px; flex-wrap: wrap; min-height: 0; }
@@ -347,6 +384,124 @@ fetch(`/api/chatlog/${chatid}`)
 	}
 
 
+function parseButtonsBlock(raw) {
+    try {
+        const buttons = JSON.parse(raw);
+
+        if (!Array.isArray(buttons) || buttons.length > 5) {
+            return null;
+        }
+
+        const validColors = [
+            'primary',
+            'secondary',
+            'success',
+            'danger'
+        ];
+
+        for (const button of buttons) {
+            if (
+                !button ||
+                typeof button !== 'object' ||
+                Array.isArray(button) ||
+                Object.keys(button).some(
+                    key => !['text', 'emoji', 'color', 'value'].includes(key)
+                ) ||
+                typeof button.text !== 'string' ||
+                !button.text.trim() ||
+                button.text.length > 80 ||
+                typeof button.value !== 'string' ||
+                !validColors.includes(button.color ?? 'secondary') ||
+                (
+                    button.emoji !== undefined &&
+                    (
+                        typeof button.emoji !== 'string' ||
+                        !button.emoji
+                    )
+                )
+            ) {
+                return null;
+            }
+        }
+
+        return buttons;
+    } catch {
+        return null;
+    }
+}
+
+function renderStaticButtons(target, buttons) {
+    const preview = document.createElement('div');
+    preview.classList.add('static-button-preview');
+    preview.setAttribute('aria-label', '助理提供的按鈕（僅供展示）');
+
+    for (const button of buttons) {
+        const element = document.createElement('div');
+        element.classList.add(
+            'static-button',
+            button.color ?? 'secondary'
+        );
+
+        if (button.emoji) {
+            const emoji = document.createElement('span');
+            emoji.textContent = button.emoji;
+            element.appendChild(emoji);
+        }
+
+        const label = document.createElement('span');
+        label.textContent = button.text;
+        element.appendChild(label);
+
+        preview.appendChild(element);
+    }
+
+    target.appendChild(preview);
+}
+
+function renderAssistantContent(target, text) {
+    const source = textValue(text);
+    const pattern = /<buttons>\s*([\s\S]*?)\s*<\/buttons>/gi;
+
+    let lastIndex = 0;
+    let match;
+    let found = false;
+
+    while ((match = pattern.exec(source)) !== null) {
+        const buttons = parseButtonsBlock(match[1]);
+
+        // 無效的按鈕區塊當作一般文字顯示
+        if (!buttons) continue;
+
+        found = true;
+
+        const before = source.slice(lastIndex, match.index);
+
+        if (before) {
+            const content = document.createElement('div');
+            renderMarkdown(content, before);
+            target.appendChild(content);
+        }
+
+        renderStaticButtons(target, buttons);
+        lastIndex = pattern.lastIndex;
+    }
+
+    if (!found) {
+        renderMarkdown(target, source);
+        return;
+    }
+
+    const remaining = source.slice(lastIndex);
+
+    if (remaining) {
+        const content = document.createElement('div');
+        renderMarkdown(content, remaining);
+        target.appendChild(content);
+    }
+}
+
+
+
 	function readable(value) {
 		if (value === '(deleted)') return '（內容已刪除）';
 		if (typeof value !== 'string') return JSON.stringify(value ?? null, null, 2);
@@ -405,11 +560,11 @@ fetch(`/api/chatlog/${chatid}`)
 	}
 
 	function messageBlock(text) {
-		const block = document.createElement('div');
-		block.classList.add('message-content', 'timeline-message');
-		renderMarkdown(block, text);
-		return block;
-	}
+    const block = document.createElement('div');
+    block.classList.add('message-content', 'timeline-message');
+    renderAssistantContent(block, text);
+    return block;
+}
 
 	function messageText(item) {
 		if (!Array.isArray(item.content)) return '';
@@ -513,7 +668,17 @@ fetch(`/api/chatlog/${chatid}`)
 		} else {
 			const content = document.createElement('div');
 			content.classList.add('message-content');
-			renderMarkdown(content, entry[field], field === 'user' ? userMd : md);
+
+			if (field === 'assistant') {
+					renderAssistantContent(content, entry[field]);
+			} else {
+					renderMarkdown(
+							content,
+							entry[field],
+							field === 'user' ? userMd : md
+					);
+			}
+
 			body.appendChild(content);
 		}
 	}
