@@ -1026,7 +1026,7 @@ class ChatGPT(commands.Cog):
 					"service_tier": service_tier or "default",
 					"include": ["reasoning.encrypted_content"],
 					"prompt_cache_options": {"mode": "explicit"},
-					"prompt_cache_key": f"Discord-Chat-{chatid}",
+					"prompt_cache_key": f"Discord-Chat-{tool_chat_type}",
 					"safety_identifier": chat_uuid
 				}
 				if reasoning_effort is not None:
