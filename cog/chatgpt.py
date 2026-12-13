@@ -432,6 +432,7 @@ class ChatGPT(commands.Cog):
 				"instructions": "",
 				"reasoning_effort": "medium",
 				"verbosity": "high",
+				"cache_12h_ttl": True
 			},
 			"c3": {
 				"color": 0xFBBF24,
