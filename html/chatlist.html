@@ -722,21 +722,32 @@ fetch('/api/log/chatlist')
         console.error(err);
         alert("更改類型失敗");
     }
-});
+	});
 
-		item.querySelector(".delete").addEventListener("click", async (e) =>  {
-			e.stopPropagation();
-			menu.style.display = "none";
-			if (confirm(`確定刪除這個對話？\n#${id} ${chat.name || "（無標題）"}`)) {
-				try {
-					item.remove();
-					await chatAction(id, "delete_chat");
-				} catch (err) {
-					alert("刪除失敗");
-					location.reload();
-				}
-			}
-		});
+	item.querySelector(".delete").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    menu.style.display = "none";
+
+    const result = await showDialog({
+        title: "刪除對話",
+        message: `確定刪除「#${id} - ${chat.name || "（無標題）"}」嗎？此操作無法復原。`,
+        buttons: [
+            { text: "取消", value: "cancel" },
+            { text: "刪除", value: "delete", danger: true }
+        ]
+    });
+
+    if (result !== "delete") return;
+
+    try {
+        await chatAction(id, "delete_chat");
+        item.remove();
+    } catch (err) {
+        console.error(err);
+        alert("刪除失敗");
+    }
+	});
+
 
 		list.appendChild(item);
 	});
