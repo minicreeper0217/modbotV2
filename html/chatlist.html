@@ -262,6 +262,10 @@
 		line-height:1.5;
 	}
 
+	.hidden{
+		display:none;
+	}
+
 	@media (prefers-color-scheme: dark) {
 		body {
 			background-color: #1f1f1f;
@@ -462,6 +466,7 @@ fetch('/api/log/chatlist')
 			<button class="more-btn">⋯</button>
 			<div class="menu">
 				<button class="rename">重新命名</button>
+				<button class="change-type">更改類型</button>
 				<button class="delete">刪除</button>
 			</div>
 		`;
@@ -578,6 +583,61 @@ fetch('/api/log/chatlist')
 				currentEditingItem = null;
 			};
 		});
+
+		item.querySelector(".change-type").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    menu.style.display = "none";
+
+    const options = [
+        ["b", "男孩"],
+        ["g", "女孩"],
+        ["c1", "日常聊天"],
+        ["c2", "女孩聊天"],
+        ["c3", "程式設計"]
+    ];
+
+    const body = document.createElement("div");
+    for (const [value, label] of options) {
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer";
+
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = `chat-type-${id}`;
+        radio.value = value;
+        radio.checked = chat.sex === value;
+        radio.style.cssText = "width:auto;margin:0";
+
+        row.append(radio, document.createTextNode(label));
+        body.appendChild(row);
+    }
+
+    const result = await showDialog({
+        title: "更改類型",
+        body,
+        buttons: [
+            { text: "取消", value: "cancel" },
+            { text: "確定", value: "confirm", primary: true }
+        ]
+    });
+
+    if (result !== "confirm") return;
+
+    const selected = body.querySelector("input:checked")?.value;
+    if (!selected || selected === chat.sex) return;
+
+    try {
+        await chatAction(id, "change_sex", selected);
+        chat.sex = selected;
+        item.querySelector(".chat-title .chat-id")?.setAttribute(
+            "class", getChatIdClass(chat)
+        );
+    } catch (err) {
+        console.error(err);
+        alert("更改類型失敗");
+    }
+});
+
 
 		item.querySelector(".delete").addEventListener("click", async (e) =>  {
 			e.stopPropagation();
