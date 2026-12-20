@@ -67,6 +67,8 @@ chatgpt_girl_token = os.environ["CHATGPT_GIRL_TOKEN"]
 
 chatgpt_boy_token = os.environ["CHATGPT_BOY_TOKEN"]
 
+chatgpt_story_token = os.environ["CHATGPT_STORY_TOKEN"]
+
 chatgpt_moderations = os.environ["CHATGPT_MODERATIONS"]
 
 chatgpt_user = os.environ["CHATGPT_USER"]

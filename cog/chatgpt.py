@@ -415,9 +415,14 @@ class ChatGPT(commands.Cog):
 			"base_url": "oxlzogl6d4b5dlkgvl275azi.agents.do-ai.run",
 			"token": config.chatgpt_boy_token
 		}
+		self.route_story = {
+			"base_url": "jgjdih7pu7xxew4kdddn4mos.agents.do-ai.run",
+			"token": config.chatgpt_story_token
+		}
 		self.chat_types = {
 			"b": {"color": 0x7DD3FC, "api": "completions", "route": self.route_boy},
 			"g": {"color": 0xF9A8D4, "api": "completions", "route": self.route_girl},
+			"s": {"color": 0xB84232, "api": "completions", "route": self.route_story},
 			"c1": {
 				"color": 0x86EFAC,
 				"api": "responses",

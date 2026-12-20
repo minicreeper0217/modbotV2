@@ -1044,7 +1044,7 @@ class APP(commands.Cog):
 				return web.Response(status=200, text="")
 
 			case "change_sex":
-				if not body.get("d") or body["d"] not in ["b", "g", "c1", "c2", "c3"]:
+				if not body.get("d") or body["d"] not in ["b", "g", "s", "c1", "c2", "c3"]:
 					return web.Response(status=400, text="")
 				self.chatgptdb.execute("UPDATE list SET sex = ? WHERE id = ?", (body["d"], chatid))
 				self.chatgptdb.commit()

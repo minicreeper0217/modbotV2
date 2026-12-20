@@ -87,6 +87,10 @@
 		background: #FFE4F1;
 		color: #EC4899;
 	}
+	.chat-id-story {
+    background: #FCE8DF;
+    color: #B84232;
+	}
 	.chat-id-c1 {
 		background: #DCFCE7;
 		color: #16A34A;
@@ -356,6 +360,10 @@
 			background: #5C2C4A;
 			color: #FFC4DD;
 		}
+		.chat-id-story {
+			background: #69362F;
+			color: #FFC2AD;
+    }
 		.chat-id-c1 {
 			background: #14532D;
 			color: #86EFAC;
@@ -661,6 +669,7 @@ fetch('/api/log/chatlist')
     const options = [
         { value: "b",  label: "男孩",     color: "chat-id-boy" },
         { value: "g",  label: "女孩",     color: "chat-id-girl" },
+				{ value: "s",  label: "故事模式", color: "chat-id-girl" },
         { value: "c1", label: "日常聊天", color: "chat-id-c1" },
         { value: "c2", label: "女孩聊天", color: "chat-id-c2" },
         { value: "c3", label: "程式設計", color: "chat-id-c3" }
@@ -802,11 +811,13 @@ fetch('/api/log/chatlist')
       return "chat-id chat-id-boy";
     case "g":
       return "chat-id chat-id-girl";
+		case "s":
+      return "chat-id chat-id-story";
     case "c1":
       return "chat-id chat-id-c1";
     case "c2":
       return "chat-id chat-id-c2";
-		case "c3":
+    case "c3":
   		return "chat-id chat-id-c3";
     default:
       return "chat-id chat-id-girl";
