@@ -1588,7 +1588,7 @@ class ChatGPT(commands.Cog):
 
 		await ctx.response.send_message(
 			"請問要修改哪個？",
-			view=IntroView(self, ctx.user.id),
+			view=IntroView(self.bot.get_cog("ChatGPT"), ctx.user.id),
 			ephemeral=True
 		)
 
