@@ -86,6 +86,74 @@ class IntroModal(discord.ui.Modal):
 			ephemeral=True
 		)
 
+class StoryIntroModal(discord.ui.Modal):
+	def __init__(self, cog):
+		super().__init__(title="修改 Story 故事設定")
+		self.cog = cog
+
+		self.story_file = discord.ui.FileUpload(
+			label="故事設定",
+			required=True,
+		)
+		self.add_item(self.story_file)
+
+	async def on_submit(self, interaction: discord.Interaction):
+		if not await self.cog.bot.is_owner(interaction.user):
+			await interaction.response.send_message(
+				"你沒有權限修改故事設定！", ephemeral=True
+			)
+			return
+
+		attachment = self.story_file.values[0]
+
+		if attachment.size > 1_000_000:
+			await interaction.response.send_message(
+				"故事設定檔不能超過 1 MB。", ephemeral=True
+			)
+			return
+
+		try:
+			raw = await attachment.read()
+			story_text = raw.decode("utf-8-sig")
+		except UnicodeDecodeError:
+			await interaction.response.send_message(
+				"請上傳 UTF-8 編碼的文字檔。", ephemeral=True
+			)
+			return
+		except discord.HTTPException:
+			logging.exception("下載故事設定檔失敗")
+			await interaction.response.send_message(
+				"讀取上傳檔案失敗，請稍後再試。", ephemeral=True
+			)
+			return
+
+		if not story_text.strip():
+			await interaction.response.send_message(
+				"故事設定不能是空白檔案。", ephemeral=True
+			)
+			return
+
+		story_path = Path(config.dir) / "data" / "chatgpt" / "intro" / "s"
+		story_path.parent.mkdir(parents=True, exist_ok=True)
+		temp_path = story_path.with_name(f"{story_path.name}.{uuid.uuid4().hex}.tmp")
+
+		try:
+			temp_path.write_text(story_text, encoding="UTF-8")
+			os.replace(temp_path, story_path)
+			self.cog.reload_intro()
+		except Exception:
+			logging.exception("更新故事設定失敗")
+			await interaction.response.send_message(
+				"儲存故事設定失敗。", ephemeral=True
+			)
+			return
+		finally:
+			temp_path.unlink(missing_ok=True)
+
+		await interaction.response.send_message(
+			"✅ Story 故事設定已更新！", ephemeral=True
+		)
+
 class IntroView(discord.ui.View):
 	def __init__(self, cog, user_id: int):
 		super().__init__(timeout=180)
@@ -110,6 +178,18 @@ class IntroView(discord.ui.View):
 
 			button.callback = callback
 			self.add_item(button)
+
+		story_button = discord.ui.Button(
+			label="Story",
+			emoji="📚",
+			style=discord.ButtonStyle.danger,
+		)
+
+		async def story_callback(interaction: discord.Interaction):
+			await interaction.response.send_modal(StoryIntroModal(self.cog))
+
+		story_button.callback = story_callback
+		self.add_item(story_button)
 
 	async def interaction_check(self, interaction: discord.Interaction):
 		if interaction.user.id != self.user_id:
@@ -906,10 +986,20 @@ class ChatGPT(commands.Cog):
 		c1 = (intro_dir / "c1").read_text(encoding="UTF-8")
 		c2 = (intro_dir / "c2").read_text(encoding="UTF-8")
 		c3 = (intro_dir / "c3").read_text(encoding="UTF-8")
+		story = (
+			(intro_dir / "s").read_text(encoding="UTF-8")
+			if (intro_dir / "s").exists()
+			else ""
+		)
 
 		self.chat_types["c1"]["instructions"] = f"{c1}\n\n***\n\n{c0}"
 		self.chat_types["c2"]["instructions"] = f"{c2}\n\n***\n\n{c0}"
 		self.chat_types["c3"]["instructions"] = c3
+		self.chat_types["s"]["instructions"] = (
+			"File Name: 故事設定\n",
+			"Content Type: application/yaml\n\n",
+			story
+		)
 
 	def num_tokens_from_messages(self, messages: list, model: str):
 		try:
@@ -1349,6 +1439,12 @@ class ChatGPT(commands.Cog):
 						}
 					}
 				]
+			})
+
+		if not is_responses and instructions:
+			chat_data.append({
+				"role": "user",
+				"content": instructions,
 			})
 
 		# 系統設定
