@@ -91,8 +91,14 @@ class StoryIntroModal(discord.ui.Modal):
 		super().__init__(title="修改 Story 故事設定")
 		self.cog = cog
 
-		self.story_file = discord.ui.FileUpload(
-			required=True,
+		discord.ui.Label
+
+		self.story_file = discord.ui.Label(
+			text="故事設定",
+			description="上傳一個故事設定檔案",
+			component=discord.ui.FileUpload(
+				required=True,
+			)
 		)
 		self.add_item(self.story_file)
 
