@@ -92,7 +92,6 @@ class StoryIntroModal(discord.ui.Modal):
 		self.cog = cog
 
 		self.story_file = discord.ui.FileUpload(
-			label="故事設定",
 			required=True,
 		)
 		self.add_item(self.story_file)
