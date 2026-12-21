@@ -999,9 +999,9 @@ class ChatGPT(commands.Cog):
 		self.chat_types["c2"]["instructions"] = f"{c2}\n\n***\n\n{c0}"
 		self.chat_types["c3"]["instructions"] = c3
 		self.chat_types["s"]["instructions"] = (
-			"File Name: 故事設定\n",
-			"Content Type: application/yaml\n\n",
-			story
+			"File Name: 故事設定\n"
+			"Content Type: application/yaml\n\n"
+			f"{story}"
 		)
 
 	def num_tokens_from_messages(self, messages: list, model: str):
