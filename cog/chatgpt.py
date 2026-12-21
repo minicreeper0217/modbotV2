@@ -107,7 +107,7 @@ class StoryIntroModal(discord.ui.Modal):
 			)
 			return
 
-		attachment = self.story_file.values[0]
+		attachment = self.story_file.component.values[0]
 
 		if attachment.size > 1_000_000:
 			await interaction.response.send_message(
