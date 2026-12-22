@@ -96,6 +96,7 @@ class StoryIntroModal(discord.ui.Modal):
 			description="上傳一個故事設定檔案",
 			component=discord.ui.FileUpload(
 				required=True,
+				max_values=1
 			)
 		)
 		self.add_item(self.story_file)
@@ -185,7 +186,7 @@ class IntroView(discord.ui.View):
 		story_button = discord.ui.Button(
 			label="Story",
 			emoji="📚",
-			style=discord.ButtonStyle.danger,
+			style=discord.ButtonStyle.success,
 		)
 
 		async def story_callback(interaction: discord.Interaction):
