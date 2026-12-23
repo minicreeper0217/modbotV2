@@ -454,7 +454,8 @@ class GPTres:
 						f"tokens: {self.usage['total_tokens']}"
 						f"({self.usage['prompt_tokens']}/{self.usage['completion_tokens']})"
 					)
-					usage_text += f" | cached: {self.usage['cached_tokens']}"
+					if self.api == "responses" or self.usage['cached_tokens'] != 0:
+						usage_text += f" | cached: {self.usage['cached_tokens']}"
 				else:
 					usage_text = "tokens: unknown"
 				embed.set_footer(text=(
@@ -1066,7 +1067,6 @@ class ChatGPT(commands.Cog):
 							res_cls.model = event.get("model")
 						if event.get("usage"):
 							usage = event["usage"].copy()
-							logging.info(usage)
 							detail = usage.get("prompt_tokens_details") or {}
 							usage["cached_tokens"] = detail.get("cached_tokens", 0)
 							res_cls.usage = usage
