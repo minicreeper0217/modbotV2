@@ -454,8 +454,7 @@ class GPTres:
 						f"tokens: {self.usage['total_tokens']}"
 						f"({self.usage['prompt_tokens']}/{self.usage['completion_tokens']})"
 					)
-					if self.api == "responses":
-						usage_text += f" | cached: {self.usage['cached_tokens']}"
+					usage_text += f" | cached: {self.usage['cached_tokens']}"
 				else:
 					usage_text = "tokens: unknown"
 				embed.set_footer(text=(
@@ -1027,7 +1026,7 @@ class ChatGPT(commands.Cog):
 					count += 1
 		return count
 
-	async def chat(self, message: list, max_tokens: int, chatid: str | int, base_url: str, token: str, res_cls: GPTres) -> GPTres:
+	async def chat(self, message: list, max_tokens: int, chatid: str | int, base_url: str, token: str, res_cls: GPTres, chat_type: str) -> GPTres:
 		chat_uuid = self.chatgptdb.execute(
 			"SELECT uuid FROM list WHERE id = ?", (int(chatid),)
 		).fetchone()[0]
@@ -1035,6 +1034,7 @@ class ChatGPT(commands.Cog):
 			"messages": message,
 			"max_tokens": max_tokens,
 			"user": chat_uuid,
+			"prompt_cache_key": f"Discord-Chat-{chat_type}",
 			"stream": True,
 			"stream_options": {"include_usage": True}
 		}
@@ -1065,7 +1065,10 @@ class ChatGPT(commands.Cog):
 							res_cls.completion_id = event.get("id")
 							res_cls.model = event.get("model")
 						if event.get("usage"):
-							res_cls.usage = event["usage"]
+							usage = event["usage"].copy()
+							detail = usage.get("prompt_tokens_details") or {}
+							usage["cached_tokens"] = detail.get("cached_tokens", 0)
+							res_cls.usage = usage
 						if not event.get("choices"):
 							continue
 						delta = event["choices"][0].get("delta") or {}
@@ -1078,7 +1081,11 @@ class ChatGPT(commands.Cog):
 					event = await response.json()
 					res_cls.completion_id = event.get("id")
 					res_cls.model = event.get("model")
-					res_cls.usage = event.get("usage")
+					if event.get("usage"):
+						usage = event["usage"].copy()
+						detail = usage.get("prompt_tokens_details") or {}
+						usage["cached_tokens"] = detail.get("cached_tokens", 0)
+						res_cls.usage = usage
 					assistant = event["choices"][0]["message"]
 					res_cls.assistant_msg = assistant.get("content") or ""
 					res_cls.assistant_reasoning = assistant.get("reasoning_content") or ""
@@ -1461,14 +1468,6 @@ class ChatGPT(commands.Cog):
 
 			system_content = system_entry["system"]
 
-			if not is_responses:
-				system_content = (
-					"Region: Japan\n"
-					f"Time Now: {agent_time.isoformat(timespec='seconds')}\n"
-					"Note: The time will be updated each time it is sent.\n\n"
-					f"{system_content}"
-				)
-
 			chat_data.append({
 				"role": "system" if is_responses else "user",
 				"content": system_content
@@ -1562,16 +1561,15 @@ class ChatGPT(commands.Cog):
 						}]
 						break
 
-		# Responses API 的動態時間放在歷史後面
-		if is_responses:
-			chat_data.append({
-				"role": "system",
-				"content": (
-					"Region: Japan\n"
-					f"Time Now: {agent_time.isoformat(timespec='seconds')}\n"
-					"Note: The time will be updated each time it is sent."
-				)
-			})
+		# 動態時間放在歷史後面
+		chat_data.append({
+			"role": "system" if is_responses else "user",
+			"content": (
+				"Region: Japan\n"
+				f"Time Now: {agent_time.isoformat(timespec='seconds')}\n"
+				"Note: The time will be updated each time it is sent."
+			)
+		})
 
 		# regenerate 的目標 user 訊息放在最後
 		if pending_user is not None:
@@ -1620,7 +1618,7 @@ class ChatGPT(commands.Cog):
 			)
 		return await self.chat(
 			message=chat_data, max_tokens=max_tokens or 8192, chatid=chatid,
-			res_cls=res_cls, **chat_config["route"]
+			res_cls=res_cls, chat_type=chat_type, **chat_config["route"]
 		)
 
 	@staticmethod
