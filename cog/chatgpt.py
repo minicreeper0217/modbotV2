@@ -1592,11 +1592,10 @@ class ChatGPT(commands.Cog):
 		)
 
 	async def _respond(self, chatid, chat_config, chat_data, max_tokens, res_cls, allow_tool_calls=True):
+		chat_type = self.chatgptdb.execute(
+			"SELECT sex FROM list WHERE id = ?", (int(chatid),)
+		).fetchone()[0]
 		if chat_config["api"] == "responses":
-			chat_type = self.chatgptdb.execute(
-				"SELECT sex FROM list WHERE id = ?", (int(chatid),)
-			).fetchone()[0]
-
 			if chat_type in ("c1", "c2"):
 				tools = self.memory_tools
 			elif chat_config.get("tools"):
