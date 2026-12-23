@@ -1083,6 +1083,7 @@ class ChatGPT(commands.Cog):
 					res_cls.model = event.get("model")
 					if event.get("usage"):
 						usage = event["usage"].copy()
+						logging.info(usage)
 						detail = usage.get("prompt_tokens_details") or {}
 						usage["cached_tokens"] = detail.get("cached_tokens", 0)
 						res_cls.usage = usage
