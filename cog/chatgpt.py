@@ -285,6 +285,9 @@ class GPTres:
 		self.display_msg = ""
 		self.buttons = []
 		self.view = None
+		self.story_mode = False
+		self.story_memory_write = False
+		self.memory_updated = False
 
 		if user_msg:
 			self.user_msg = user_msg
