@@ -1088,11 +1088,11 @@ class ChatGPT(commands.Cog):
 						and round_index < self.MAX_TOOL_ROUNDS
 					)
 
-					if is_story and not tools_allowed_now:
+					if not tools_allowed_now:
 						request_messages.append({
 							"role": "user",
 							"content": (
-									"【本輪輸出控制】現在請直接產生故事回覆，"
+									"【本輪輸出控制】現在請直接產生回覆，"
 									"不要呼叫任何工具，也不要新增或修改長期記憶。"
 									"不要在回覆中提及這則控制訊息。"
 							),
