@@ -311,7 +311,11 @@ class GPTres:
 		while not self.finish:
 			if self.failed:
 				break
-			if self.assistant_msg and self.assistant_msg != self._last_sent:
+			if (
+				not self.story_mode
+				and self.assistant_msg
+				and self.assistant_msg != self._last_sent
+			):
 				try:
 					await self.send()
 				except discord.HTTPException as e:
@@ -375,8 +379,105 @@ class GPTres:
 
 		return display_msg, buttons
 
+	@staticmethod
+	def parse_story_memory(message: str):
+		pattern = r"<memory_(add|update)>\s*(.*?)\s*</memory_\1>"
+		matches = re.findall(pattern, message, flags=re.DOTALL)
+
+		# 包含未閉合標籤：即使格式錯誤，也不要顯示或存進聊天紀錄。
+		clean = re.sub(
+				r"<memory_(?:add|update)>.*?(?:</memory_(?:add|update)>|$)",
+				"",
+				message,
+				flags=re.DOTALL,
+		).strip()
+
+		adds = []
+		updates = []
+		seen = set()
+
+		for kind, raw in matches:
+				try:
+						if kind in seen:
+								raise ValueError("同一種記憶標籤重複出現")
+						seen.add(kind)
+
+						if len(raw) > 12000:
+								raise ValueError("記憶區塊過長")
+
+						items = json.loads(raw)
+						if not isinstance(items, list) or not 1 <= len(items) <= 5:
+								raise ValueError("記憶區塊必須是 1 至 5 筆的陣列")
+
+						if kind == "add":
+								if any(
+										not isinstance(item, str)
+										or not item.strip()
+										or len(item) > 1000
+										for item in items
+								):
+										raise ValueError("新增記憶內容無效")
+								adds = [item.strip() for item in items]
+
+						else:
+								uuids = set()
+								for item in items:
+										if (
+												not isinstance(item, dict)
+												or set(item) != {"uuid", "content"}
+												or not isinstance(item["uuid"], str)
+												or not item["uuid"]
+												or not isinstance(item["content"], str)
+												or not item["content"].strip()
+												or len(item["content"]) > 1000
+												or item["uuid"] in uuids
+										):
+												raise ValueError("更新記憶內容無效")
+										uuids.add(item["uuid"])
+
+								updates = [
+										{"uuid": item["uuid"], "content": item["content"].strip()}
+										for item in items
+								]
+
+				except (ValueError, TypeError):
+						logging.warning("Invalid story memory_%s block", kind)
+
+		return clean, adds, updates
+
 	async def done(self, process_time: float):
 		self.process_time = process_time
+
+		if self.story_mode:
+			self.assistant_msg, adds, updates = self.parse_story_memory(
+				self.assistant_msg
+		)
+
+		if self.story_memory_write:
+				cog = self.ctx.client.get_cog("ChatGPT")
+
+				if updates:
+					try:
+						current = {
+							item["uuid"]: item["content"]
+							for item in cog.read_memories("s")
+						}
+						changed = [
+							item for item in updates
+							if current.get(item["uuid"]) != item["content"]
+						]
+						if changed:
+							await cog.edit_memory("s", changed)
+							self.memory_updated = True
+					except Exception:
+						logging.exception("更新故事記憶失敗")
+
+				if adds:
+						try:
+							await cog.add_memory("s", adds)
+							self.memory_updated = True
+						except Exception:
+							logging.exception("新增故事記憶失敗")
 
 		self.display_msg, self.buttons = self.parse_buttons(
 			self.assistant_msg
@@ -461,6 +562,7 @@ class GPTres:
 				embed.set_footer(text=(
 					f"{self.model} | {self.completion_id} | {usage_text} | "
 					f"{self.process_time}s{self.assistant_modfoo or ''}"
+					f"{' | 記憶已更新' if self.memory_updated else ''}"
 				)[:2048])
 			embed_list.append(embed)
 			if self.discord_msg is None:
@@ -1757,6 +1859,8 @@ class ChatGPT(commands.Cog):
 			chatid=chatid, msgid=msgid, ctx=ctx, user_msg=text,
 			image_id=image_id, image_url=image_url, color=chat_config["color"], api=chat_config["api"]
 		)
+		res_cls.story_mode = chat_config is self.chat_types["s"]
+		res_cls.story_memory_write = res_cls.story_mode
 		try:
 			result = await self._respond(chatid, chat_config, chat_data, max_tokens, res_cls)
 		except Exception as e:
@@ -1844,6 +1948,7 @@ class ChatGPT(commands.Cog):
 			return
 		await ctx.followup.send("Please wait...")
 		res_cls = GPTres(chatid=chatid, msgid=target_id, ctx=ctx, color=chat_config["color"], api=chat_config["api"])
+		res_cls.story_mode = chat_config is self.chat_types["s"]
 		try:
 			result = await self._respond(chatid, chat_config, chat_data, max_tokens, res_cls, allow_tool_calls=chat_config.get("tools", False))
 		except Exception as e:
