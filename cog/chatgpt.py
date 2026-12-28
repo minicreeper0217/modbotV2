@@ -647,6 +647,7 @@ class ChatGPT(commands.Cog):
 		self._memory_locks = {
 			"c1": asyncio.Lock(),
 			"c2": asyncio.Lock(),
+			"s": asyncio.Lock(),
 		}
 		self.chatgptdb = sqlite3.connect(
 			os.path.join(config.dir, "database", "chatgpt.db"), isolation_level=None
