@@ -1205,6 +1205,15 @@ class ChatGPT(commands.Cog):
 					res_cls.usage = total_usage.copy()
 
 				tool_calls = [tool_parts[i] for i in sorted(tool_parts)]
+				logging.info(
+					"S round=%s finish=%r text_chars=%s tool_names=%s usage=%s",
+					round_index,
+					finish_reason,
+					len("".join(text_parts)),
+					[(call.get("function") or {}).get("name") for call in tool_calls],
+					round_usage,
+			)
+
 
 				if not tool_calls:
 					if finish_reason == "tool_calls":
@@ -1269,7 +1278,6 @@ class ChatGPT(commands.Cog):
 					})
 
 		raise RuntimeError("Chat Completions tool loop ended unexpectedly")
-
 
 	async def chat_responses(self, message: list, max_tokens: int, chatid: str | int,
 													 res_cls: GPTres,
