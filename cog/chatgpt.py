@@ -542,6 +542,7 @@ class ChatGPT(commands.Cog):
 		self._memory_locks = {
 			"c1": asyncio.Lock(),
 			"c2": asyncio.Lock(),
+			"s": asyncio.Lock(),
 		}
 		self.chatgptdb = sqlite3.connect(
 			os.path.join(config.dir, "database", "chatgpt.db"), isolation_level=None
@@ -569,6 +570,18 @@ class ChatGPT(commands.Cog):
 """)
 		self.c3_tools = self._github_tool_definitions() + [self._save_file_tool_definition()]
 		self.memory_tools = self._memory_tool_definitions()
+		self.story_memory_tools = [
+			{
+				"type": "function",
+				"function": {
+					"name": tool["name"],
+					"description": tool["description"],
+					"parameters": tool["parameters"],
+					"strict": tool["strict"],
+				},
+			}
+    for tool in self.memory_tools
+		]
 
 	def _github_tool_definitions(self):
 		descriptions = {
@@ -737,10 +750,10 @@ class ChatGPT(commands.Cog):
 
 		memory_tools = {"memories_add", "memories_edit"}
 
-		if name in memory_tools and chat_type not in ("c1", "c2"):
+		if name in memory_tools and chat_type not in ("c1", "c2", "s"):
 			raise ValueError("此聊天類型不能使用記憶工具")
 
-		if chat_type in ("c1", "c2") and name not in memory_tools:
+		if chat_type in ("c1", "c2", "s") and name not in memory_tools:
 			raise ValueError("此聊天類型不能使用這個工具")
 
 		args = {key: value for key, value in arguments.items() if value is not None}
@@ -1027,7 +1040,7 @@ class ChatGPT(commands.Cog):
 					count += 1
 		return count
 
-	async def chat(self, message: list, max_tokens: int, chatid: str | int, base_url: str, token: str, res_cls: GPTres, chat_type: str) -> GPTres:
+	async def chat(self, message: list, max_tokens: int, chatid: str | int, base_url: str, token: str, res_cls: GPTres, chat_type: str, allow_tool_calls: bool = True) -> GPTres:
 		chat_uuid = self.chatgptdb.execute(
 			"SELECT uuid FROM list WHERE id = ?", (int(chatid),)
 		).fetchone()[0]
@@ -1629,7 +1642,8 @@ class ChatGPT(commands.Cog):
 			)
 		return await self.chat(
 			message=chat_data, max_tokens=max_tokens or 8192, chatid=chatid,
-			res_cls=res_cls, chat_type=chat_type, **chat_config["route"]
+			res_cls=res_cls, chat_type=chat_type, **chat_config["route"],
+			allow_tool_calls=allow_tool_calls,
 		)
 
 	@staticmethod
