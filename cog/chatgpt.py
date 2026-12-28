@@ -1475,12 +1475,11 @@ class ChatGPT(commands.Cog):
 			})
 
 		# 記憶放在完整歷史之前
+		chat_type = self.chatgptdb.execute(
+			"SELECT sex FROM list WHERE id = ?",
+			(int(chatid),)
+		).fetchone()[0]
 		if is_responses:
-			chat_type = self.chatgptdb.execute(
-				"SELECT sex FROM list WHERE id = ?",
-				(int(chatid),)
-			).fetchone()[0]
-
 			if chat_type in ("c1", "c2"):
 				memories = self.read_memories(chat_type)
 				chat_data.append({
