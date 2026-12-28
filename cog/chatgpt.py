@@ -580,7 +580,7 @@ class ChatGPT(commands.Cog):
 					"strict": tool["strict"],
 				},
 			}
-    for tool in self.memory_tools
+		for tool in self.memory_tools
 		]
 
 	def _github_tool_definitions(self):
@@ -1080,11 +1080,25 @@ class ChatGPT(commands.Cog):
 
 				if is_story:
 					data["tools"] = self.story_memory_tools
-					data["tool_choice"] = (
-						"auto"
-						if round_index < max_tool_rounds
-						else "none"
+					request_messages = copy.deepcopy(messages)
+
+					tools_allowed_now = (
+						is_story
+						and allow_tool_calls
+						and round_index < self.MAX_TOOL_ROUNDS
 					)
+
+					if is_story and not tools_allowed_now:
+						request_messages.append({
+							"role": "user",
+							"content": (
+									"【本輪輸出控制】現在請直接產生故事回覆，"
+									"不要呼叫任何工具，也不要新增或修改長期記憶。"
+									"不要在回覆中提及這則控制訊息。"
+							),
+						})
+
+					data["messages"] = request_messages
 
 				text_parts = []
 				reasoning_parts = []
