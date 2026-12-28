@@ -1040,7 +1040,11 @@ class ChatGPT(commands.Cog):
 					count += 1
 		return count
 
-	async def chat(self, message: list, max_tokens: int, chatid: str | int, base_url: str, token: str, res_cls: GPTres, chat_type: str, allow_tool_calls: bool = True) -> GPTres:
+	async def chat(
+		self, message: list, max_tokens: int, chatid: str | int,
+		base_url: str, token: str, res_cls: GPTres, chat_type: str,
+		allow_tool_calls: bool = True
+	) -> GPTres:
 		chat_uuid = self.chatgptdb.execute(
 			"SELECT uuid FROM list WHERE id = ?", (int(chatid),)
 		).fetchone()[0]
@@ -1052,6 +1056,9 @@ class ChatGPT(commands.Cog):
 			"stream": True,
 			"stream_options": {"include_usage": True}
 		}
+		if chat_type == "s":
+			data["tools"] = self.story_memory_tools
+			data["tool_choice"] = "auto"
 		headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
 		timeout = aiohttp.ClientTimeout(total=610)
 		url = f"https://{base_url}/api/v1/chat/completions"
