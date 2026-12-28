@@ -1265,6 +1265,13 @@ class APP(commands.Cog):
 		else:
 			c2 = []
 
+		if (base_path / "s.json").is_file():
+			with open(base_path / "s.json", "r") as f:
+				raw_s = f.read()
+				s = json.loads(raw_s)
+		else:
+			s = []
+
 		data = {
 			"c1":{
 				"v": hashlib.sha256(bytes(raw_c1, "UTF-8")).hexdigest(),
@@ -1273,13 +1280,17 @@ class APP(commands.Cog):
 			"c2":{
 				"v": hashlib.sha256(bytes(raw_c2, "UTF-8")).hexdigest(),
 				"d": c2
+			},
+			"s":{
+				"v": hashlib.sha256(bytes(raw_s, "UTF-8")).hexdigest(),
+				"d": s
 			}
 		}
 		return web.Response(status=200, text=json.dumps(data), content_type="application/json")
 
 	async def chat_memories_post(self, request:web.Request):
 		chat_type = request.query.get("type")
-		if not chat_type or chat_type not in ["c1", "c2"]:
+		if not chat_type or chat_type not in ["c1", "c2", "s"]:
 			return web.Response(status=404, text="")
 
 		raw = await request.json()

@@ -25,6 +25,7 @@
     :where(button, a, textarea, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     #tab-c1 { background: #DCFCE7; color: #16A34A; }
     #tab-c2 { background: #EDE9FE; color: #8B5CF6; }
+    #tab-s { background: #FCE8DF; color: #B84232; }
     .page-header { width: 100%; min-height: 72px;
       padding: 14px max(20px, calc((100vw - 960px) / 2));
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -101,6 +102,7 @@
       .status.success { color: #86efac; }
       #tab-c1 { background: #14532D; color: #86EFAC; }
       #tab-c2 { background: #4C1D95; color: #C4B5FD; }
+      #tab-s { background: #69362F; color: #FFC2AD; }
     }
     @media (max-width: 600px) {
       .page-header { padding: 12px 16px; flex-wrap: wrap; min-height: 0; }
@@ -124,6 +126,7 @@
       <div class="tabs" role="tablist" aria-label="記憶類型">
         <button class="tab" id="tab-c1" type="button" role="tab" aria-selected="true" aria-controls="memoryList" data-type="c1" disabled>日常</button>
         <button class="tab" id="tab-c2" type="button" role="tab" aria-selected="false" aria-controls="memoryList" data-type="c2" disabled>女孩</button>
+        <button class="tab" id="tab-s" type="button" role="tab" aria-selected="false" aria-controls="memoryList" data-type="s" disabled>故事</button>
       </div>
       <button id="addBtn" class="add-button" type="button" disabled>＋ 新增記憶</button>
     </div>
@@ -138,8 +141,8 @@
       breaks: true,
       linkify: true
     });
-    const TYPES = ['c1', 'c2'];
-    const TAB_LABELS = { c1: '日常', c2: '女孩' };
+    const TYPES = ['c1', 'c2', 's'];
+    const TAB_LABELS = { c1: '日常', c2: '女孩', s: '故事' };
     const tabs = [...document.querySelectorAll('.tab')];
     const submitBtn = document.getElementById('submitBtn');
     const addBtn = document.getElementById('addBtn');
