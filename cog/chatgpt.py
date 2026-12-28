@@ -315,8 +315,7 @@ class GPTres:
 			if self.failed:
 				break
 			if (
-				not self.story_mode
-				and self.assistant_msg
+				self.assistant_msg
 				and self.assistant_msg != self._last_sent
 			):
 				try:
@@ -537,13 +536,17 @@ class GPTres:
 			if self.finish:
 				text = self.display_msg
 			else:
-				# 串流期間先隱藏尚未完成的按鈕區塊
-				text = re.sub(
-						r"<buttons>.*$",
-						"",
-						self.assistant_msg,
-						flags=re.DOTALL
-				).rstrip()
+				if self.story_mode:
+					# 標籤可能只串流到一半；從第一個 < 起暫時不顯示。
+					text = self.assistant_msg.split("<", 1)[0].rstrip()
+				else:
+					# 串流期間先隱藏尚未完成的按鈕區塊
+					text = re.sub(
+							r"<buttons>.*$",
+							"",
+							self.assistant_msg,
+							flags=re.DOTALL
+					).rstrip()
 
 			text = text or "（沒有文字回覆）"
 			# Discord 每個 embed description 最多 4096 字元；為保留 footer，尾段最多一個 embed。
