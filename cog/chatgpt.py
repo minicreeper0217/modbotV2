@@ -1146,7 +1146,8 @@ class ChatGPT(commands.Cog):
 								finish_reason = choice["finish_reason"]
 
 							delta = choice.get("delta") or {}
-
+							if is_story and round_index == 0:
+									logging.info("S delta keys: %s", list(delta.keys()))
 							if delta.get("reasoning_content"):
 								reasoning_parts.append(delta["reasoning_content"])
 
@@ -1206,14 +1207,15 @@ class ChatGPT(commands.Cog):
 
 				tool_calls = [tool_parts[i] for i in sorted(tool_parts)]
 				logging.info(
-					"S round=%s finish=%r text_chars=%s tool_names=%s usage=%s",
-					round_index,
-					finish_reason,
-					len("".join(text_parts)),
-					[(call.get("function") or {}).get("name") for call in tool_calls],
-					round_usage,
-			)
-
+    "S round=%s finish=%r text_chars=%s reasoning_chars=%s "
+    "tool_names=%s usage=%s",
+    round_index,
+    finish_reason,
+    len("".join(text_parts)),
+    len("".join(reasoning_parts)),
+    [(call.get("function") or {}).get("name") for call in tool_calls],
+    round_usage,
+)
 
 				if not tool_calls:
 					if finish_reason == "tool_calls":
