@@ -1048,70 +1048,214 @@ class ChatGPT(commands.Cog):
 		chat_uuid = self.chatgptdb.execute(
 			"SELECT uuid FROM list WHERE id = ?", (int(chatid),)
 		).fetchone()[0]
-		data = {
-			"messages": message,
-			"max_tokens": max_tokens,
-			"user": chat_uuid,
-			"prompt_cache_key": f"Discord-Chat-{chat_type}",
-			"stream": True,
-			"stream_options": {"include_usage": True}
+
+		messages = copy.deepcopy(message)
+		is_story = chat_type == "s"
+		max_tool_rounds = self.MAX_TOOL_ROUNDS if is_story and allow_tool_calls else 0
+		headers = {
+			"Content-Type": "application/json",
+			"Authorization": f"Bearer {token}"
 		}
-		if chat_type == "s":
-			data["tools"] = self.story_memory_tools
-			data["tool_choice"] = "auto"
-		headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-		timeout = aiohttp.ClientTimeout(total=610)
 		url = f"https://{base_url}/api/v1/chat/completions"
+		timeout = aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=610)
 		start_time = time.perf_counter()
+		total_usage = {
+			"prompt_tokens": 0,
+			"completion_tokens": 0,
+			"total_tokens": 0,
+			"cached_tokens": 0,
+		}
+
 		async with aiohttp.ClientSession(timeout=timeout) as session:
-			async with session.post(url, json=data, headers=headers) as response:
-				if response.status != 200:
-					error = await response.text()
-					logging.warning("AI Chat Request failed: %s", error[:1500])
-					response.raise_for_status()
-				if response.content_type == "text/event-stream":
-					while True:
-						raw_line = await response.content.readline()
-						if not raw_line:
+			# 最多三輪工具；最後再給模型一次不允許呼叫工具的機會。
+			for round_index in range(max_tool_rounds + 1):
+				data = {
+					"messages": messages,
+					"max_tokens": max_tokens,
+					"user": chat_uuid,
+					"prompt_cache_key": f"Discord-Chat-{chat_type}",
+					"stream": True,
+					"stream_options": {"include_usage": True},
+				}
+
+				if is_story:
+					data["tools"] = self.story_memory_tools
+					data["tool_choice"] = (
+						"auto"
+						if round_index < max_tool_rounds
+						else "none"
+					)
+
+				text_parts = []
+				reasoning_parts = []
+				tool_parts = {}
+				finish_reason = None
+				round_usage = None
+
+				async with session.post(url, json=data, headers=headers) as response:
+					if response.status != 200:
+						error = await response.text()
+						logging.warning("AI Chat Request failed: %s", error[:1500])
+						response.raise_for_status()
+
+					if response.content_type == "text/event-stream":
+						saw_done = False
+
+						while True:
+							raw_line = await response.content.readline()
+							if not raw_line:
+								break
+
+							line = raw_line.decode("utf-8").strip()
+							if not line.startswith("data:"):
+								continue
+
+							event_data = line[5:].strip()
+							if event_data == "[DONE]":
+								saw_done = True
+								break
+							if not event_data:
+								continue
+
+							event = json.loads(event_data)
+							res_cls.completion_id = event.get("id") or res_cls.completion_id
+							res_cls.model = event.get("model") or res_cls.model
+
+							if event.get("usage"):
+								round_usage = event["usage"]
+
+							if not event.get("choices"):
+								continue
+
+							choice = event["choices"][0]
+							if choice.get("finish_reason"):
+								finish_reason = choice["finish_reason"]
+
+							delta = choice.get("delta") or {}
+
+							if delta.get("reasoning_content"):
+								reasoning_parts.append(delta["reasoning_content"])
+
+							if delta.get("content"):
+								text_parts.append(delta["content"])
+
+								# S 先暫存文字：若這輪是工具呼叫，
+								# 不能把工具呼叫前的片段當成正式故事回答。
+								if not is_story:
+									res_cls.assistant_msg += delta["content"]
+									res_cls.first_token.set()
+
+							for part in delta.get("tool_calls") or []:
+								index = part["index"]
+								call = tool_parts.setdefault(index, {
+									"id": "",
+									"type": "function",
+									"function": {"name": "", "arguments": ""},
+								})
+								if part.get("id"):
+									call["id"] = part["id"]
+
+								function = part.get("function") or {}
+								if function.get("name"):
+									call["function"]["name"] += function["name"]
+								if function.get("arguments"):
+									call["function"]["arguments"] += function["arguments"]
+
+						if not saw_done:
 							raise RuntimeError("Chat Completions stream ended unexpectedly")
-						line = raw_line.decode("utf-8").strip()
-						if not line.startswith("data: "):
-							continue
-						event_data = line[6:]
-						if event_data == "[DONE]":
-							await res_cls.done(round(time.perf_counter() - start_time, 2))
-							return res_cls
-						event = json.loads(event_data)
-						if res_cls.completion_id is None:
-							res_cls.completion_id = event.get("id")
-							res_cls.model = event.get("model")
-						if event.get("usage"):
-							usage = event["usage"].copy()
-							detail = usage.get("prompt_tokens_details") or {}
-							usage["cached_tokens"] = detail.get("cached_tokens", 0)
-							res_cls.usage = usage
-						if not event.get("choices"):
-							continue
-						delta = event["choices"][0].get("delta") or {}
-						if delta.get("reasoning_content"):
-							res_cls.assistant_reasoning += delta["reasoning_content"]
-						if delta.get("content"):
-							res_cls.assistant_msg += delta["content"]
-							res_cls.first_token.set()
-				else:
-					event = await response.json()
-					res_cls.completion_id = event.get("id")
-					res_cls.model = event.get("model")
-					if event.get("usage"):
-						usage = event["usage"].copy()
-						detail = usage.get("prompt_tokens_details") or {}
-						usage["cached_tokens"] = detail.get("cached_tokens", 0)
-						res_cls.usage = usage
-					assistant = event["choices"][0]["message"]
-					res_cls.assistant_msg = assistant.get("content") or ""
-					res_cls.assistant_reasoning = assistant.get("reasoning_content") or ""
+
+					else:
+						# 保留原本對非 SSE 回應的支援。
+						event = await response.json()
+						res_cls.completion_id = event.get("id")
+						res_cls.model = event.get("model")
+						round_usage = event.get("usage")
+
+						choice = event["choices"][0]
+						finish_reason = choice.get("finish_reason")
+						assistant = choice["message"]
+						if assistant.get("content"):
+							text_parts.append(assistant["content"])
+						if assistant.get("reasoning_content"):
+							reasoning_parts.append(assistant["reasoning_content"])
+
+						for index, call in enumerate(assistant.get("tool_calls") or []):
+							tool_parts[index] = call
+
+				if round_usage:
+					detail = round_usage.get("prompt_tokens_details") or {}
+					total_usage["prompt_tokens"] += round_usage.get("prompt_tokens", 0)
+					total_usage["completion_tokens"] += round_usage.get("completion_tokens", 0)
+					total_usage["total_tokens"] += round_usage.get("total_tokens", 0)
+					total_usage["cached_tokens"] += detail.get("cached_tokens", 0)
+					res_cls.usage = total_usage.copy()
+
+				tool_calls = [tool_parts[i] for i in sorted(tool_parts)]
+
+				if not tool_calls:
+					if finish_reason == "tool_calls":
+						raise RuntimeError("模型要求呼叫工具，但沒有收到完整的 tool_calls")
+
+					if is_story:
+						res_cls.assistant_msg += "".join(text_parts)
+						res_cls.first_token.set()
+					elif text_parts and not res_cls.assistant_msg:
+						res_cls.assistant_msg = "".join(text_parts)
+						res_cls.first_token.set()
+
+					res_cls.assistant_reasoning += "".join(reasoning_parts)
 					await res_cls.done(round(time.perf_counter() - start_time, 2))
 					return res_cls
+
+				if not is_story or round_index >= max_tool_rounds:
+					raise RuntimeError("模型在不允許使用工具時回傳了 tool_calls")
+
+				if len(tool_calls) > self.MAX_CALLS_PER_ROUND:
+					raise RuntimeError("同一輪工具呼叫數量過多")
+
+				# Chat Completions 要求：先放 assistant 的 tool_calls，
+				# 再放每一筆帶有對應 tool_call_id 的工具結果。
+				messages.append({
+					"role": "assistant",
+					"content": "".join(text_parts) or None,
+					"tool_calls": tool_calls,
+				})
+
+				for call in tool_calls:
+					call_id = call.get("id")
+					name = (call.get("function") or {}).get("name")
+					raw_arguments = (call.get("function") or {}).get("arguments")
+
+					if not call_id or not name or raw_arguments is None:
+						raise RuntimeError("收到不完整的工具呼叫")
+
+					try:
+						arguments = json.loads(raw_arguments)
+						if not isinstance(arguments, dict):
+							raise ValueError("工具參數必須是物件")
+
+						result = await asyncio.wait_for(
+							self.execute_tool(name, arguments, chat_type="s"),
+							timeout=60,
+						)
+						output = json.dumps(result, ensure_ascii=False)
+						if len(output.encode("utf-8")) > self.MAX_TOOL_OUTPUT_BYTES:
+							output = json.dumps({"error": "工具結果過大"})
+
+					except Exception as e:
+						logging.warning("Story tool %s failed: %s", name, e)
+						output = json.dumps({
+							"error": f"{type(e).__name__}: {str(e)[:500]}"
+						}, ensure_ascii=False)
+
+					messages.append({
+						"role": "tool",
+						"tool_call_id": call_id,
+						"content": output,
+					})
+
+		raise RuntimeError("Chat Completions tool loop ended unexpectedly")
+
 
 	async def chat_responses(self, message: list, max_tokens: int, chatid: str | int,
 													 res_cls: GPTres,
