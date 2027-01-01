@@ -634,7 +634,7 @@ class ChatGPT(commands.Cog):
 			"c3": {
 				"color": 0xFBBF24,
 				"api": "responses",
-				"model": "gpt-6-sol",
+				"model": "gpt-6.2-sol",
 				"instructions": "",
 				"tools": True,
 				"service_tier": "flex",
